@@ -1,0 +1,53 @@
+# Cada cambio que llega a main se compila, se prueba y se publica. Los programas ya
+# instalados lo bajan solos la próxima vez que se abren.
+#
+# No cambiarle el nombre a este archivo: GitHub volvería a numerar desde 1, y las PC
+# no instalan una versión con un número menor que el que ya tienen.
+name: Publicar
+
+# Solo main, donde únicamente escribe quien tiene permiso. No agregar pull_request:
+# ahí el código puede ser de cualquiera.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: write  # para crear la publicación
+
+concurrency:  # de a una, para que salgan en orden
+  group: publicar
+
+jobs:
+  publicar:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      # Fijadas por commit: una etiqueta como v7 la pueden mover a otro código.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Compilar
+        env:
+          NUMERO_DE_VERSION: ${{ github.run_number }}
+          # Por número y no por nombre, para que siga andando si se renombra el repositorio.
+          NOVEDADES: ${{ github.api_url }}/repositories/${{ github.repository_id }}/releases/latest
+        run: |
+          python -m pip install --disable-pip-version-check -r empaquetar/requisitos.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm empaquetar/OverlayApps.spec
+
+      - name: Probar que abra
+        run: python empaquetar/probar.py dist/OverlayApps.exe
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v$env:GITHUB_RUN_NUMBER" dist/OverlayApps.exe
+          --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA
+          --title "Versión $env:GITHUB_RUN_NUMBER" --generate-notes --latest

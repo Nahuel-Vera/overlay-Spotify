@@ -1,0 +1,47 @@
+# Overlay Apps
+
+Mini reproductor flotante para Windows. Muestra lo que está sonando (Spotify, o lo que
+suene en otra app) siempre a la vista, también arriba de los juegos, con anterior,
+reproducir, siguiente, aleatorio y volumen.
+
+## Instalar
+
+Bajá `OverlayApps.exe` de la [última versión](../../releases/latest) y abrilo. No hace
+falta instalar nada más.
+
+Como el programa no está firmado, Windows puede avisar que es de un editor desconocido:
+"Más información" y "Ejecutar de todas formas".
+
+Se actualiza solo. Al abrirlo busca si hay una versión nueva y la baja; la próxima vez
+que lo abras ya es la nueva. Si la nueva no arranca, vuelve a la anterior.
+
+## Usar
+
+- Se arrastra desde cualquier parte. Clic derecho: opacidad, minimizar y cerrar.
+- Chinche: lo deja fijo; solo responden los botones y el resto deja pasar los clics.
+- Candado: bloquea todo menos el propio candado. Dos clics seguidos: solo anterior y
+  siguiente.
+- `Ctrl+Alt+M` lo oculta o lo muestra. `Ctrl+Alt+T` activa o desactiva los clics.
+- La configuración queda en `%LOCALAPPDATA%\OverlayApps`.
+
+## Desde el código
+
+Con Python 3.14 instalado, abrí `Iniciar.bat`: la primera vez instala lo que falta.
+Así no se actualiza solo.
+
+Para armar el `.exe`:
+
+```
+pip install -r empaquetar/requisitos.txt
+pyinstaller empaquetar/OverlayApps.spec
+```
+
+## Publicar una versión
+
+Cada cambio que llega a `main` se compila, se prueba y se publica solo
+([publicar.yml](.github/workflows/publicar.yml)). Solo pueden hacerlo quienes tienen
+permiso de escritura en el repositorio.
+
+Para deshacer una versión con problemas, revertí el cambio y subilo: sale una versión
+nueva con el código anterior. Borrar la publicación no alcanza, porque las PC que ya la
+bajaron no vuelven a un número menor.

@@ -1,0 +1,2 @@
+# cmd se confunde con los .bat que no tienen saltos de línea de Windows.
+*.bat text eol=crlf

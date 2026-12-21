@@ -1,0 +1,11 @@
+# Lo que hace falta para armar el .exe. Todo con versión exacta, también lo que se
+# instala de rebote: así una versión nueva de una librería no entra sola al programa.
+-r ../requirements.txt
+typing_extensions==4.16.0
+altgraph==0.17.5
+packaging==26.4
+pefile==2024.8.26
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
