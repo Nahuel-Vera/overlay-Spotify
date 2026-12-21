@@ -11,6 +11,8 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md"]
+  # Botón "Run workflow" en la pestaña Actions, para publicar sin cambiar el código.
+  workflow_dispatch:
 
 permissions:
   contents: write  # para crear la publicación
@@ -20,6 +22,8 @@ concurrency:  # de a una, para que salgan en orden
 
 jobs:
   publicar:
+    # El botón deja elegir otra rama: de esas no se publica nada.
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
