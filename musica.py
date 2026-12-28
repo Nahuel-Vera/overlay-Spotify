@@ -260,7 +260,8 @@ class MiniMusica(MiniVentana):
         self._aviso = None  # reloj del "Volumen 80 %" que tapa un momento al artista
         self._ultimo_candado = 0.0
         self.zonas_fijas = {"candado"}
-        self._dibujar(version)
+        self._version = version or ""  # desde el código no hay número
+        self._dibujar()
         if self._preferencias.get("fijo"):
             self.fijar(True)
         self.actualizar(None)
@@ -268,7 +269,7 @@ class MiniMusica(MiniVentana):
         self.al_cambiar_ventana_activa()
         app.al_salir.append(self.medios.cerrar)
 
-    def _dibujar(self, version):
+    def _dibujar(self):
         px, lienzo = self.px, self.lienzo
         self._fuente_titulo = tkfont.Font(family="Segoe UI Semibold", size=-px(13))
         self._fuente_artista = tkfont.Font(family="Segoe UI", size=-px(12))
@@ -316,11 +317,10 @@ class MiniMusica(MiniVentana):
         # cambiar el volumen sin querer al mover la ventana.
         self.zonas["volumen"] = (px(159), px(42), self.ancho, px(59))
         self.deslizables.add("volumen")
-        if version:  # desde el código no hay número
-            lienzo.create_text(
-                self._riel[1], px(59), anchor="e", text=version,
-                font=("Segoe UI", -px(9)), fill=self.APAGADO,
-            )
+        self._item_version = lienzo.create_text(
+            self._riel[1], px(59), anchor="e", text=self._version,
+            font=("Segoe UI", -px(9)), fill=self.APAGADO,
+        )
 
         self._barra_y = self.alto - px(3)
         lienzo.create_rectangle(0, self._barra_y, self.ancho, self.alto, fill="#333333", width=0)
@@ -345,6 +345,13 @@ class MiniMusica(MiniVentana):
             os.startfile("spotify:")
         except OSError:
             pass  # Spotify no está instalado.
+
+    def avisar_actualizacion(self, texto):
+        """Lo muestra en chiquito, en lugar de la versión. None: vuelve la versión."""
+        self.lienzo.itemconfigure(
+            self._item_version, text=texto or self._version,
+            fill=self.GRIS if texto else self.APAGADO,
+        )
 
     def al_tocar(self, zona):
         if zona == "candado":

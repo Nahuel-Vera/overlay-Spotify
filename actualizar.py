@@ -1,9 +1,9 @@
 """Actualizaciones: baja la última versión publicada en GitHub y la instala.
 
-Al abrirse, el programa la busca en segundo plano y la deja lista al lado del .exe.
-Se instala la próxima vez que se lo abre: con el programa andando no se puede, porque
-sigue leyendo su propio .exe. Si la nueva no llega a arrancar, vuelve la anterior y
-esa versión no se intenta más.
+Al abrirse, el programa la busca en segundo plano y la baja al lado del .exe. Después
+se cierra y la abre: las dos juntas no pueden estar, porque usan los mismos atajos y
+el mismo ícono. Si la nueva no llega a arrancar, vuelve la anterior y esa versión no
+se intenta más. Si se cierra a mitad de camino, se instala la próxima vez que se abre.
 
 Solo pasa en los .exe que arma .github/workflows/publicar.yml, los únicos que traen
 publicacion.json. Desde el código, o compilado a mano, acá no se hace nada.
@@ -46,7 +46,11 @@ def _leer_publicacion():
 PUBLICACION = _leer_publicacion()
 # Lo que se le muestra a la gente. Por dentro sigue siendo el número solo: es el que se
 # compara con el de la última publicada.
-VERSION = f"v1.0.{PUBLICACION['numero']}" if PUBLICACION else None
+def _version(numero):
+    return f"v1.0.{numero}"
+
+
+VERSION = _version(PUBLICACION["numero"]) if PUBLICACION else None
 TITULO = f"Overlay Apps {VERSION}" if PUBLICACION else "Overlay Apps"
 
 
@@ -109,13 +113,17 @@ def _reemplazar(numero):
     return False
 
 
-def _arranca(exe):
-    """Lo abre y espera a que esté andando. Si no lo logra, lo cierra."""
+def _abrir(exe):
     # Sin esa variable, el .exe nuevo creería que es parte de este y usaría sus archivos.
     entorno = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    # Con los mismos argumentos: si arrancó oculto, esperando a Spotify, la nueva también.
+    return subprocess.Popen([exe, *sys.argv[1:]], env=entorno)
+
+
+def _arranca(exe):
+    """Lo abre y espera a que esté andando. Si no lo logra, lo cierra."""
     try:
-        # Con los mismos argumentos: si arrancó oculto, esperando a Spotify, la nueva también.
-        proceso = subprocess.Popen([exe, *sys.argv[1:]], env=entorno)
+        proceso = _abrir(exe)
     except OSError:  # por ejemplo, si lo bloqueó el antivirus
         return False
     limite = time.monotonic() + ESPERA_DE_ARRANQUE
@@ -150,31 +158,75 @@ def _borrar(ruta):
 # --- Buscar una nueva -------------------------------------------------------
 
 
-def buscar():
-    """Baja la última versión en segundo plano, si es más nueva que esta."""
+def buscar(avisar, al_bajarla):
+    """Busca en segundo plano una versión más nueva que esta y, si hay, la baja.
+
+    Desde ese hilo llama a avisar(texto) con lo que va haciendo, y a avisar(None)
+    si termina sin nada nuevo. Si la bajó, llama a al_bajarla(): falta cerrar el
+    programa y después llamar a pasar_a_la_nueva().
+    """
     if PUBLICACION:
-        threading.Thread(target=_buscar, daemon=True).start()
+        threading.Thread(target=_buscar, args=(avisar, al_bajarla), daemon=True).start()
 
 
-def _buscar():
+def pasar_a_la_nueva():
+    """Con el programa ya cerrado, abre la versión que se bajó. Si no arranca, reabre esta."""
+    if not instalar():
+        try:
+            _abrir(ACTUAL)
+        except OSError:
+            anotar_error(*sys.exc_info())
+
+
+def _buscar(avisar, al_bajarla):
+    avisar("Buscando actualizaciones…")
     try:
         ultima = json.loads(_bajar(PUBLICACION["novedades"]))
         numero = int(ultima["tag_name"].removeprefix("v"))
-        if numero <= PUBLICACION["numero"] or numero == _descartada():
+        if numero > PUBLICACION["numero"] and numero != _descartada():
+            nombre = _version(numero)
+            if not _ruta_de(numero).exists():
+                archivo = next(a for a in ultima["assets"] if a["name"] == NOMBRE_PUBLICADO)
+                datos = _bajar(
+                    archivo["browser_download_url"],
+                    lambda porcentaje: avisar(f"Bajando {nombre}… {porcentaje} %"),
+                )
+                _guardar(datos, archivo["digest"], _ruta_de(numero))
+            avisar(f"Abriendo la {nombre}…")
+            al_bajarla()
             return
-        if not _ruta_de(numero).exists():
-            archivo = next(a for a in ultima["assets"] if a["name"] == NOMBRE_PUBLICADO)
-            _guardar(_bajar(archivo["browser_download_url"]), archivo["digest"], _ruta_de(numero))
     except SIN_CONEXION:
         pass  # Se prueba de nuevo la próxima vez que se abra.
     except Exception:
         anotar_error(*sys.exc_info())
+    avisar(None)
+    _borrar_la_anterior()
 
 
-def _bajar(direccion):
+def _borrar_la_anterior():
+    """La que dejó la última actualización ya no hace falta, y así nadie la abre por error."""
+    for _ in range(100):  # recién se está cerrando: puede tardar unos segundos en soltarla
+        try:
+            return ANTERIOR.unlink(missing_ok=True)
+        except PermissionError:
+            time.sleep(0.1)
+        except OSError:
+            return  # se intenta de nuevo la próxima vez
+
+
+def _bajar(direccion, al_avanzar=None):
+    """Con al_avanzar(porcentaje), avisa cada vez que sube un punto."""
     pedido = urllib.request.Request(direccion, headers={"User-Agent": "OverlayApps"})
     with urllib.request.urlopen(pedido, timeout=30) as respuesta:
-        return respuesta.read()
+        total = int(respuesta.headers.get("Content-Length") or 0)
+        datos = bytearray()
+        avisado = None
+        while parte := respuesta.read(64 * 1024):
+            datos += parte
+            if al_avanzar and total and len(datos) * 100 // total != avisado:
+                avisado = len(datos) * 100 // total
+                al_avanzar(avisado)
+        return bytes(datos)
 
 
 def _guardar(datos, huella, destino):

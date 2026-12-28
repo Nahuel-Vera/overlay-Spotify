@@ -12,8 +12,9 @@ falta instalar nada más.
 Como el programa no está firmado, Windows puede avisar que es de un editor desconocido:
 "Más información" y "Ejecutar de todas formas".
 
-Se actualiza solo. Al abrirlo busca si hay una versión nueva y la baja; la próxima vez
-que lo abras ya es la nueva. Si la nueva no arranca, vuelve a la anterior.
+Se actualiza solo. Al abrirlo busca si hay una versión nueva, y abajo a la derecha dice
+"Buscando actualizaciones…". Si hay, la baja mostrando cuánto falta, se cierra y se
+vuelve a abrir ya actualizado. Si la nueva no arranca, vuelve a la anterior.
 
 La versión que tenés se ve en chiquito abajo a la derecha del mini, por ejemplo
 "v1.0.3". También aparece al pasar el mouse por el ícono de Overlay Apps junto al reloj.
