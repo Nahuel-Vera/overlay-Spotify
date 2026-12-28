@@ -250,7 +250,7 @@ def sin_foco(ventana):
 
 
 def redondear(hwnd):
-    """Esquinas redondeadas y un borde gris, como el de los minis."""
+    """Esquinas redondeadas y un borde gris."""
     # En Windows 10 estos dos atributos no existen y simplemente no hacen nada.
     for atributo, valor in ((DWMWA_ESQUINAS, ESQUINAS_REDONDAS), (DWMWA_COLOR_BORDE, 0x3A3A3A)):
         DwmSetWindowAttribute(hwnd, atributo, ctypes.byref(wt.DWORD(valor)), 4)
