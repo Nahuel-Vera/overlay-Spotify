@@ -1,13 +1,13 @@
 """Actualizaciones: baja la última versión publicada en GitHub y la instala.
 
-Al abrirse, el programa la busca en segundo plano y la baja al lado del .exe. Después
-se cierra y la abre: las dos juntas no pueden estar, porque usan los mismos atajos y
-el mismo ícono. Si la nueva no llega a arrancar, vuelve la anterior y esa versión no
-se intenta más. Si se cierra a mitad de camino, se instala la próxima vez que se abre.
+Al abrirse, el programa la busca en segundo plano. Si hay una nueva, pregunta si
+actualizar. Con un sí, la baja al lado del .exe, se cierra y abre la nueva en su
+lugar: las dos juntas no pueden estar, porque usan los mismos atajos y el mismo ícono.
+Si la nueva no llega a arrancar, vuelve la anterior y esa versión no se intenta más.
+Si se cierra a mitad de camino, se instala la próxima vez que se abre.
 
-Solo pasa en los .exe que arma .github/workflows/publicar.yml, los únicos que traen
-publicacion.json. Desde el código, o compilado a mano, acá no se hace nada. Los de
-prueba, armados con PREGUNTAR_ANTES_DE_ACTUALIZAR=1, preguntan antes de pasar a la nueva.
+Solo pasa en los .exe que traen publicacion.json, como los que arma
+.github/workflows/publicar.yml. Desde el código, o compilado a mano, acá no se hace nada.
 """
 
 import ctypes
@@ -187,18 +187,20 @@ def _buscar(avisar, al_bajarla):
     try:
         ultima = json.loads(_bajar(PUBLICACION["novedades"]))
         numero = int(ultima["tag_name"].removeprefix("v"))
-        if numero > PUBLICACION["numero"] and numero != _descartada() and _quiere(numero):
-            nombre = _version(numero)
-            if not _ruta_de(numero).exists():
-                archivo = next(a for a in ultima["assets"] if a["name"] == NOMBRE_PUBLICADO)
-                datos = _bajar(
-                    archivo["browser_download_url"],
-                    lambda porcentaje: avisar(f"Bajando {nombre}… {porcentaje} %"),
-                )
-                _guardar(datos, archivo["digest"], _ruta_de(numero))
-            avisar(f"Abriendo la {nombre}…")
-            al_bajarla()
-            return
+        nombre = _version(numero)
+        if numero > PUBLICACION["numero"] and numero != _descartada():
+            avisar(f"Hay una nueva: {nombre}")
+            if _quiere_actualizar(nombre):
+                if not _ruta_de(numero).exists():
+                    archivo = next(a for a in ultima["assets"] if a["name"] == NOMBRE_PUBLICADO)
+                    datos = _bajar(
+                        archivo["browser_download_url"],
+                        lambda porcentaje: avisar(f"Bajando {nombre}… {porcentaje} %"),
+                    )
+                    _guardar(datos, archivo["digest"], _ruta_de(numero))
+                avisar(f"Abriendo la {nombre}…")
+                al_bajarla()
+                return
     except SIN_CONEXION:
         pass  # Se prueba de nuevo la próxima vez que se abra.
     except Exception:
@@ -207,15 +209,13 @@ def _buscar(avisar, al_bajarla):
     _borrar_la_anterior()
 
 
-def _quiere(numero):
-    """Los .exe de prueba preguntan si pasar a la nueva. Los publicados, no."""
-    if not PUBLICACION.get("preguntar"):
-        return True
+def _quiere_actualizar(nombre):
+    """Si no, sigue con esta y vuelve a preguntar la próxima vez que se abra."""
     # El cartel de Windows y no uno de tkinter: se puede mostrar desde este hilo.
     respuesta = ctypes.windll.user32.MessageBoxW(
         None,
-        f"Hay una versión nueva: {_version(numero)}.\n"
-        f"Esta es la {VERSION}, de prueba.\n\n¿Pasar a la nueva?",
+        f"Hay una versión nueva de Overlay Apps: {nombre}.\nTenés la {VERSION}.\n\n"
+        "¿Actualizar ahora? Se cierra y se vuelve a abrir solo.",
         "Overlay Apps", MB_SI_NO | MB_PREGUNTA | MB_ARRIBA | MB_AL_FRENTE,
     )
     return respuesta == IDYES

@@ -20,12 +20,9 @@ numero = int(os.environ.get("NUMERO_DE_VERSION", 0))
 if numero:
     publicacion = Path(workpath) / "publicacion.json"
     publicacion.parent.mkdir(parents=True, exist_ok=True)
-    publicacion.write_text(json.dumps({
-        "numero": numero,
-        "novedades": os.environ["NOVEDADES"],
-        # Para un .exe de prueba: pregunta antes de pasar a una versión nueva.
-        "preguntar": os.environ.get("PREGUNTAR_ANTES_DE_ACTUALIZAR") == "1",
-    }), "utf-8")
+    publicacion.write_text(
+        json.dumps({"numero": numero, "novedades": os.environ["NOVEDADES"]}), "utf-8"
+    )
     datos.append((str(publicacion), "."))
 
 a = Analysis(
