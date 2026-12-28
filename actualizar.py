@@ -111,7 +111,8 @@ def _arranca(exe):
     # Sin esa variable, el .exe nuevo creería que es parte de este y usaría sus archivos.
     entorno = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
     try:
-        proceso = subprocess.Popen([exe], env=entorno)
+        # Con los mismos argumentos: si arrancó oculto, esperando a Spotify, la nueva también.
+        proceso = subprocess.Popen([exe, *sys.argv[1:]], env=entorno)
     except OSError:  # por ejemplo, si lo bloqueó el antivirus
         return False
     limite = time.monotonic() + ESPERA_DE_ARRANQUE

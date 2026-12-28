@@ -20,7 +20,12 @@ dice, por ejemplo, "Overlay Apps v3".
 
 ## Usar
 
-- Se arrastra desde cualquier parte. Clic derecho: opacidad, minimizar y cerrar.
+- Se arrastra desde cualquier parte. Clic derecho: abrir Spotify, iniciar con Spotify,
+  opacidad, minimizar y cerrar.
+- Iniciar con Spotify: al prender la PC el programa queda esperando, oculto junto al
+  reloj. Aparece cuando abrís Spotify y se oculta cuando lo cerrás. Figura como
+  "Overlay Apps" en las aplicaciones de inicio del Administrador de tareas: activarlo o
+  desactivarlo ahí es lo mismo que tildar o destildar la opción.
 - Chinche: lo deja fijo; solo responden los botones y el resto deja pasar los clics.
 - Candado: bloquea todo menos el propio candado. Dos clics seguidos: solo anterior y
   siguiente.

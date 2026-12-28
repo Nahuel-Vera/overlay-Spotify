@@ -252,11 +252,11 @@ def _clase_de(hwnd):
 
 
 class Aplicacion:
-    def __init__(self, atajo_mostrar, atajo_clics, titulo="Overlay Apps"):
+    def __init__(self, atajo_mostrar, atajo_clics, titulo="Overlay Apps", oculta=False):
         ctypes.WinDLL("shcore").SetProcessDpiAwareness(1)  # Texto nítido en pantallas escaladas
         self.minis = []
         self.al_salir = []  # funciones que cada mini registra para cerrarse bien
-        self.visible = True
+        self.visible = not oculta  # oculta: los minis nacen sin verse
         self._abierta = True
         self._titulo = titulo  # lo que dice el ícono al pasarle el mouse
         self._en_marcha = False
@@ -601,6 +601,8 @@ class MiniVentana:
         self._hwnd_guante = self._sin_foco(self.guante)
         ShowWindow(self._hwnd_guante, SW_HIDE)
         self.hwnd = self._sin_foco(self.top)
+        if not app.visible:  # antes de darle opacidad, para que no se vea ni un instante
+            ShowWindow(self.hwnd, SW_HIDE)
         self._poner_opacidad(self._opacidad.get())
         # En Windows 10 estos dos atributos no existen y simplemente no hacen nada.
         for atributo, valor in ((DWMWA_ESQUINAS, ESQUINAS_REDONDAS), (DWMWA_COLOR_BORDE, 0x3A3A3A)):
@@ -645,6 +647,9 @@ class MiniVentana:
 
     def armar_menu(self, menu):
         """Agrega opciones propias al menú del clic derecho."""
+
+    def al_abrir_menu(self):
+        """Justo antes de mostrar el menú del clic derecho."""
 
     def al_tocar(self, zona):
         """Se tocó una de las `zonas`."""
@@ -811,6 +816,7 @@ class MiniVentana:
         # app. Se toma solo mientras está abierto (tk_popup espera a que se cierre).
         activa = GetForegroundWindow()
         SetForegroundWindow(self.hwnd)
+        self.al_abrir_menu()
         self.menu.tk_popup(evento.x_root, evento.y_root)
         # Con una pausa, porque al cerrarse el menú tkinter vuelve a tomar el foco.
         self.top.after(50, lambda: self._devolver_foco(activa))

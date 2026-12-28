@@ -3,6 +3,7 @@
 import sys
 
 import actualizar
+import inicio
 from ventana import Aplicacion, mostrar_si_ya_esta_abierta
 
 ATAJO_MOSTRAR = "Ctrl+Alt+M"  # ocultar o mostrar
@@ -17,7 +18,10 @@ def main():
     except ModuleNotFoundError as error:
         sys.exit(f"Falta la librería {error.name}. Abrí el programa con Iniciar.bat, que la instala.")
 
-    app = Aplicacion(ATAJO_MOSTRAR, ATAJO_CLICS, actualizar.TITULO)
+    inicio.renovar()
+    app = Aplicacion(
+        ATAJO_MOSTRAR, ATAJO_CLICS, actualizar.TITULO, oculta=inicio.ARGUMENTO in sys.argv
+    )
     MiniMusica(app)
     actualizar.buscar()
     app.ejecutar()

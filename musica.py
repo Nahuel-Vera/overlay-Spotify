@@ -9,6 +9,7 @@ import os
 import queue
 import threading
 import time
+import tkinter as tk
 from dataclasses import dataclass, replace
 from tkinter import font as tkfont
 
@@ -21,6 +22,7 @@ from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as EstadoDeReproduccion,
 )
 
+import inicio
 import spotify
 import volumen
 from ventana import GetDoubleClickTime, GetForegroundWindow, MiniVentana
@@ -248,6 +250,9 @@ class MiniMusica(MiniVentana):
     PASO_RUEDA = 0.05
 
     def __init__(self, app):
+        # Antes que el resto: el menú se arma dentro de super().__init__.
+        self._con_spotify = tk.BooleanVar(app.root)
+        self._spotify_abierto = False
         super().__init__(app, "musica", self.ANCHO, self.ALTO)
         self.cancion = None
         self._reloj = None
@@ -320,6 +325,14 @@ class MiniMusica(MiniVentana):
 
     def armar_menu(self, menu):
         menu.add_command(label="Abrir Spotify", command=self.abrir_spotify)
+        menu.add_checkbutton(
+            label="Iniciar con Spotify", variable=self._con_spotify,
+            command=lambda: self._con_spotify.set(inicio.activar(self._con_spotify.get())),
+        )
+
+    def al_abrir_menu(self):
+        # Se pudo activar o desactivar desde el Administrador de tareas.
+        self._con_spotify.set(inicio.activado())
 
     @staticmethod
     def abrir_spotify():
@@ -432,6 +445,20 @@ class MiniMusica(MiniVentana):
             self._pintar_volumen(silenciada=bool(cancion and cancion.silenciada))
         self._pintar_botones()
         self._mover_barra()
+        self._seguir_a_spotify(cancion)
+
+    def _seguir_a_spotify(self, cancion):
+        """Con "Iniciar con Spotify", aparece cuando se abre Spotify y se oculta al cerrarlo."""
+        # Spotify es la preferida: si está abierto, la canción es siempre la suya.
+        abierto = bool(cancion and PREFERIDA in cancion.app.lower())
+        if abierto == self._spotify_abierto:
+            return
+        self._spotify_abierto = abierto
+        if inicio.activado():
+            if abierto:
+                self.app.mostrar()
+            else:
+                self.app.ocultar()
 
     def _pintar_botones(self):
         self.lienzo.itemconfigure(
