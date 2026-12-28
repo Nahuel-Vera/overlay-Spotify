@@ -270,12 +270,25 @@ class MiniMusica(MiniVentana):
     PARLANTES = "\ue992\ue993\ue994\ue995"  # de sin sonido a volumen alto
     PASO_RUEDA = 0.05
     LADO_IMAGEN = 52  # la tapa del disco, a la izquierda
+    # Dónde va cada botón contando desde donde empieza el texto, cuánto mide cada uno
+    # para el mouse y dónde empieza el volumen. Con la imagen van más juntos: así entra
+    # todo sin agrandar el mini.
+    BOTONES = (
+        ("aleatorio", 14), ("anterior", 14), ("reproducir", 18), ("siguiente", 14),
+        ("parlante", 14),
+    )
+    LUGARES = {
+        True: ((7, 29, 51, 73, 97), 22, 109),
+        False: ((8, 38, 68, 98, 132), 30, 150),
+    }
 
     def __init__(self, app, version=None):
         # Antes que el resto: el menú se arma dentro de super().__init__.
         self._con_spotify = tk.BooleanVar(app.root)
+        self._con_imagen = tk.BooleanVar(app.root, True)
         self._spotify_abierto = False
         super().__init__(app, "musica", self.ANCHO, self.ALTO)
+        self._con_imagen.set(self._preferencias.get("imagen", True))
         self.cancion = None
         self._reloj = None
         self._volumen = None  # lo que muestra el deslizador
@@ -283,6 +296,7 @@ class MiniMusica(MiniVentana):
         self._ultimo_candado = 0.0
         self.zonas_fijas = {"candado"}
         self._version = version or ""  # desde el código no hay número
+        self._nota = None  # lo que se avisa en lugar de la versión, como "Buscando…"
         self._dibujar()
         if self._preferencias.get("fijo"):
             self.fijar(True)
@@ -300,22 +314,24 @@ class MiniMusica(MiniVentana):
         familias = tkfont.families(self.top)
         iconos = "Segoe Fluent Icons" if "Segoe Fluent Icons" in familias else "Segoe MDL2 Assets"
 
-        # La tapa del disco a la izquierda. Todo lo demás arranca a su derecha.
-        x0 = y0 = px(8)
-        lado = px(self.LADO_IMAGEN)
-        izquierda = x0 + lado + px(10)
-        # Mientras no hay imagen, un cuadro con una nota musical.
-        lienzo.create_rectangle(x0, y0, x0 + lado, y0 + lado, fill="#282828", width=0)
-        self._item_nota = lienzo.create_text(
-            x0 + lado // 2, y0 + lado // 2, text=self.ICONOS["nota"],
-            font=(iconos, -px(20)), fill=self.APAGADO,
-        )
-        self._item_imagen = lienzo.create_image(x0, y0, anchor="nw")
+        margen = px(12)
+        izquierda = margen  # donde empieza el texto
         self._foto = None  # tkinter borra las imágenes que nadie guarda
         self._imagen_puesta = b""
-        self._redondear_esquinas(x0, y0, lado, px(4))
+        if self._con_imagen.get():
+            # La tapa del disco a la izquierda. Todo lo demás arranca a su derecha.
+            x0 = y0 = px(8)
+            lado = px(self.LADO_IMAGEN)
+            izquierda = x0 + lado + px(10)
+            # Mientras no hay imagen, un cuadro con una nota musical.
+            lienzo.create_rectangle(x0, y0, x0 + lado, y0 + lado, fill="#282828", width=0)
+            self._item_nota = lienzo.create_text(
+                x0 + lado // 2, y0 + lado // 2, text=self.ICONOS["nota"],
+                font=(iconos, -px(20)), fill=self.APAGADO,
+            )
+            self._item_imagen = lienzo.create_image(x0, y0, anchor="nw")
+            self._redondear_esquinas(x0, y0, lado, px(4))
 
-        margen = px(12)
         self._ancho_artista = self.ancho - izquierda - margen
         self._ancho_titulo = self._ancho_artista - px(42)  # deja lugar a chinche y candado
         self._item_titulo = lienzo.create_text(
@@ -326,29 +342,28 @@ class MiniMusica(MiniVentana):
         )
 
         renglon = px(50)
+        lugares, ancho_boton, inicio_riel = self.LUGARES[self._con_imagen.get()]
         self._botones = {}
-        for nombre, x, tamano in (  # x desde `izquierda`
-            ("aleatorio", 7, 14), ("anterior", 29, 14), ("reproducir", 51, 18),
-            ("siguiente", 73, 14), ("parlante", 97, 14),
-        ):
+        for (nombre, tamano), x in zip(self.BOTONES, lugares):
             centro = izquierda + px(x)
             self._botones[nombre] = lienzo.create_text(
                 centro, renglon, text=self.ICONOS.get(nombre, ""), font=(iconos, -px(tamano))
             )
-            self.zonas[nombre] = (centro - px(11), px(38), centro + px(11), px(63))
+            mitad = px(ancho_boton) // 2
+            self.zonas[nombre] = (centro - mitad, px(38), centro + mitad, px(63))
         for nombre, x in (("chinche", 39), ("candado", 15)):  # desde la derecha
             self._botones[nombre] = lienzo.create_text(
                 self.ancho - px(x), px(14), font=(iconos, -px(12))
             )
             self.zonas[nombre] = (self.ancho - px(x + 12), 0, self.ancho - px(x - 12), px(27))
         # El mismo puntito que pone Spotify debajo del botón cuando está activado.
-        centro = izquierda + px(7)
+        centro = izquierda + px(lugares[0])
         self._punto_aleatorio = lienzo.create_oval(
             centro - px(2), px(59), centro + px(2), px(63), fill=self.VERDE, width=0,
             state="hidden",
         )
 
-        self._riel = (izquierda + px(109), self.ancho - margen)
+        self._riel = (izquierda + px(inicio_riel), self.ancho - margen)
         grosor = px(4) // 2
         self._riel_y = (renglon - grosor, renglon + grosor)
         lienzo.create_rectangle(
@@ -385,6 +400,9 @@ class MiniMusica(MiniVentana):
     # --- Acciones ---------------------------------------------------------
 
     def armar_menu(self, menu):
+        menu.add_checkbutton(
+            label="Mostrar imagen", variable=self._con_imagen, command=self._cambiar_imagen
+        )
         menu.add_command(label="Abrir Spotify", command=self.abrir_spotify)
         menu.add_checkbutton(
             label="Iniciar con Spotify", variable=self._con_spotify,
@@ -402,8 +420,20 @@ class MiniMusica(MiniVentana):
         except OSError:
             pass  # Spotify no está instalado.
 
+    def _cambiar_imagen(self):
+        """Pone o saca la tapa del disco, y vuelve a acomodar todo. Se recuerda."""
+        self._preferencias["imagen"] = self._con_imagen.get()
+        self.app.guardar_config()
+        self.lienzo.delete("all")
+        self.zonas.clear()
+        self._dibujar()
+        self.limitar_clics(self._zonas_vivas)  # las zonas que atajan clics cambiaron de lugar
+        self.avisar_actualizacion(self._nota)
+        self.actualizar(self.cancion)
+
     def avisar_actualizacion(self, texto):
         """Lo muestra en chiquito, en lugar de la versión. None: vuelve la versión."""
+        self._nota = texto
         self.lienzo.itemconfigure(
             self._item_version, text=texto or self._version,
             fill=self.GRIS if texto else self.APAGADO,
@@ -517,7 +547,7 @@ class MiniMusica(MiniVentana):
         self._seguir_a_spotify(cancion)
 
     def _poner_imagen(self, imagen):
-        if imagen == self._imagen_puesta:
+        if not self._con_imagen.get() or imagen == self._imagen_puesta:
             return
         self._imagen_puesta = imagen
         self._foto = tk.PhotoImage(master=self.top, data=imagen) if imagen else None
