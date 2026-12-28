@@ -9,6 +9,7 @@ import os
 import sys
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 import traceback
 from collections import deque
 from ctypes import wintypes as wt
@@ -281,6 +282,7 @@ class Aplicacion:
         self._atajos = {}
         self._gancho_rueda = None
         self._gancho_barra = None
+        self.menu_abierto = None  # el MenuFlotante que se está viendo
 
         self.root = tk.Tk()
         self.root.withdraw()
@@ -340,6 +342,8 @@ class Aplicacion:
 
     def ocultar(self):
         self.visible = False
+        if self.menu_abierto:
+            self.menu_abierto.cerrar()
         for mini in self.minis:
             mini.ocultar()
 
@@ -368,7 +372,7 @@ class Aplicacion:
     # --- Ícono junto al reloj ---------------------------------------------
 
     def _preparar_bandeja(self):
-        self._menu = tk.Menu(self.root, tearoff=False)
+        self._menu = MenuFlotante(self)
         self._menu.add_command(command=self.alternar)
         self._menu.add_command(command=self.alternar_clics)
         self._menu.add_separator()
@@ -406,8 +410,7 @@ class Aplicacion:
         con_clics = all(mini.recibe_clics for mini in self.minis)
         self._menu.entryconfigure(0, label="Ocultar" if self.visible else "Mostrar")
         self._menu.entryconfigure(1, label="Desactivar clics" if con_clics else "Activar clics")
-        SetForegroundWindow(self._hwnd)  # si no, el menú no se cierra al hacer clic afuera
-        self._menu.tk_popup(x, y)
+        self._menu.abrir(x, y)
 
     # --- Configuración ----------------------------------------------------
 
@@ -535,6 +538,9 @@ class Aplicacion:
             mini.acomodar()
 
     def _al_cambiar_ventana_activa(self):
+        # Como los de Windows, el menú se cierra al pasar a otra ventana.
+        if self.menu_abierto and GetForegroundWindow() not in self.menu_abierto.ventanas():
+            self.menu_abierto.cerrar()
         for mini in self.minis:
             mini.al_cambiar_ventana_activa()
         self._revisar_dos_veces(self._quedar_arriba)
@@ -562,6 +568,8 @@ class Aplicacion:
         if self.visible:
             for mini in self.minis:
                 mini.subir()
+        if self.menu_abierto:  # siempre por encima de los minis
+            self.menu_abierto.subir()
 
 
 # --------------------------------------------------------------------------
@@ -623,9 +631,9 @@ class MiniVentana:
         redondear(self.hwnd)
         self._devolver_foco(activa)  # tkinter activa la ventana al crearla
 
-        self.menu = tk.Menu(self.top, tearoff=False)
+        self.menu = MenuFlotante(app)
         self.armar_menu(self.menu)
-        opacidades = tk.Menu(self.menu, tearoff=False)
+        opacidades = MenuFlotante(app)
         for valor in self.OPACIDADES:
             opacidades.add_radiobutton(
                 label=f"{valor} %", variable=self._opacidad, value=valor,
@@ -817,14 +825,8 @@ class MiniVentana:
             SetForegroundWindow(activa)
 
     def _abrir_menu(self, evento):
-        # Sin el foco, Windows no cierra el menú con Esc ni al hacer clic en otra
-        # app. Se toma solo mientras está abierto (tk_popup espera a que se cierre).
-        activa = GetForegroundWindow()
-        SetForegroundWindow(self.hwnd)
         self.al_abrir_menu()
-        self.menu.tk_popup(evento.x_root, evento.y_root)
-        # Con una pausa, porque al cerrarse el menú tkinter vuelve a tomar el foco.
-        self.top.after(50, lambda: self._devolver_foco(activa))
+        self.menu.abrir(evento.x_root, evento.y_root)
 
     def _al_entrar_el_mouse(self, _):
         if not self.recibe_clics:
@@ -854,6 +856,11 @@ class MiniVentana:
             self.lienzo.configure(cursor="hand2" if zona else "")
 
     def _apretar(self, evento):
+        # El mini no toma el foco, así que el menú no se entera solo de este clic.
+        # Como en los de Windows, el clic que cierra el menú no hace nada más.
+        if self.app.menu_abierto:
+            self.app.menu_abierto.cerrar()
+            return
         zona = self._zona_en(evento.x, evento.y)
         if zona in self.deslizables:
             self.deslizando = zona
@@ -891,3 +898,269 @@ class MiniVentana:
             self.app.guardar_config()
         elif apretada and apretada == self._zona_en(evento.x, evento.y):
             self.al_tocar(apretada)
+
+
+# --------------------------------------------------------------------------
+# Menú del clic derecho
+# --------------------------------------------------------------------------
+
+
+class MenuFlotante:
+    """Menú del clic derecho, del mismo color que los minis y siempre encima de ellos.
+
+    El de Windows no se puede pintar igual, y los minis se le podían poner encima.
+    Se arma como un tk.Menu: add_command, add_checkbutton, add_radiobutton,
+    add_cascade y add_separator. Se cierra al elegir algo, con Esc, al tocar un
+    mini o al pasar a otra ventana.
+    """
+
+    FONDO = MiniVentana.FONDO
+    TEXTO, FLECHA = "#ffffff", "#b3b3b3"
+    RESALTADO = "#2e2e2e"
+    LINEA = "#3a3a3a"  # el mismo gris del borde
+    TILDE = "#1ed760"
+    ALTO_FILA, ALTO_SEPARADOR, MARGEN = 28, 9, 4
+    ICONO_TILDE, ICONO_FLECHA = "\ue73e", "\ue76c"
+    _iconos = None  # la fuente de los íconos, la primera vez que se abre uno
+
+    def __init__(self, app):
+        self.app = app
+        self._entradas = []
+        self._top = self._hwnd = None
+        self._filas = []  # (y0, y1, entrada, fondo resaltado) de las que se pueden elegir
+        self._fila = None  # la resaltada
+        self._submenu = None  # el que está abierto
+        self._padre = None
+        self._activa = None  # la ventana que tenía el foco antes de abrirlo
+
+    # --- Para armarlo, como un tk.Menu ----------------------------------------
+
+    def add_command(self, label="", command=None):
+        self._entradas.append({"tipo": "comando", "label": label, "command": command})
+
+    def add_checkbutton(self, label, variable, command=None):
+        self._entradas.append(
+            {"tipo": "tilde", "label": label, "variable": variable, "command": command}
+        )
+
+    def add_radiobutton(self, label, variable, value, command=None):
+        self._entradas.append({
+            "tipo": "opcion", "label": label, "variable": variable, "value": value,
+            "command": command,
+        })
+
+    def add_cascade(self, label, menu):
+        self._entradas.append({"tipo": "submenu", "label": label, "menu": menu})
+
+    def add_separator(self):
+        self._entradas.append({"tipo": "separador"})
+
+    def entryconfigure(self, indice, **opciones):
+        self._entradas[indice].update(opciones)
+
+    # --- Uso ------------------------------------------------------------------
+
+    def abrir(self, x, y):
+        """Lo abre con la esquina de arriba a la izquierda en (x, y) de la pantalla."""
+        if self.app.menu_abierto:
+            self.app.menu_abierto.cerrar()
+        self._activa = GetForegroundWindow()
+        self._padre = None
+        self._mostrar(x, y, x, y)
+        self.app.menu_abierto = self
+        # Con el foco, Esc lo cierra, y si se pasa a otra ventana Windows avisa.
+        SetForegroundWindow(self._hwnd)
+        self._top.focus_force()
+
+    def cerrar(self):
+        """Lo cierra con sus submenús. Si tenía el foco, vuelve a la ventana de antes."""
+        if not self._top:
+            return
+        tenia_el_foco = GetForegroundWindow() in self.ventanas()
+        self._cerrar_submenu()
+        self._top.destroy()
+        self._top = self._hwnd = self._fila = None
+        self._filas = []
+        if self._padre:
+            return
+        if self.app.menu_abierto is self:
+            self.app.menu_abierto = None
+        if tenia_el_foco and self._activa:
+            SetForegroundWindow(self._activa)
+
+    def ventanas(self):
+        """Las suyas mientras está abierto: la propia y las de los submenús."""
+        if not self._top:
+            return []
+        return [self._hwnd, *(self._submenu.ventanas() if self._submenu else [])]
+
+    def subir(self):
+        """Lo pone encima de todo, también de los minis."""
+        for hwnd in self.ventanas():  # los submenús al final, para que queden arriba
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_SIN_MOVER)
+
+    # --- Interno ------------------------------------------------------------
+
+    def _px(self, valor):
+        return round(valor * self.app.escala)
+
+    def _mostrar(self, x, y, borde_derecho, borde_inferior):
+        """Si no entra en la pantalla hacia la derecha, termina en `borde_derecho`.
+
+        Lo mismo hacia abajo con `borde_inferior`.
+        """
+        px = self._px
+        top = self._top = tk.Toplevel(self.app.root, bg=self.FONDO)
+        top.overrideredirect(True)
+        top.attributes("-topmost", True)
+        if not MenuFlotante._iconos:
+            familias = tkfont.families(top)
+            MenuFlotante._iconos = (
+                "Segoe Fluent Icons" if "Segoe Fluent Icons" in familias else "Segoe MDL2 Assets"
+            )
+        self._fuente = tkfont.Font(root=top, family="Segoe UI", size=-px(12))
+
+        margen = px(self.MARGEN)
+        alto_fila, alto_separador = px(self.ALTO_FILA), px(self.ALTO_SEPARADOR)
+        izquierda = px(32)  # donde empieza el texto; antes va la tilde
+        con_flecha = any(e["tipo"] == "submenu" for e in self._entradas)
+        ancho = max(px(160), izquierda + px(32 if con_flecha else 20) + max(
+            self._fuente.measure(e["label"]) for e in self._entradas if e["tipo"] != "separador"
+        ))
+        alto = 2 * margen + sum(
+            alto_separador if e["tipo"] == "separador" else alto_fila for e in self._entradas
+        )
+        lienzo = tk.Canvas(top, width=ancho, height=alto, bg=self.FONDO, highlightthickness=0)
+        lienzo.pack()
+        self._lienzo = lienzo
+        self._filas = []
+        y_fila = margen
+        for entrada in self._entradas:
+            if entrada["tipo"] == "separador":
+                medio = y_fila + alto_separador // 2
+                lienzo.create_line(px(12), medio, ancho - px(12), medio, fill=self.LINEA)
+                y_fila += alto_separador
+                continue
+            fondo = _rectangulo_redondeado(
+                lienzo, margen, y_fila, ancho - margen, y_fila + alto_fila, px(4),
+                fill=self.RESALTADO, state="hidden",
+            )
+            medio = y_fila + alto_fila // 2
+            lienzo.create_text(
+                izquierda, medio, text=entrada["label"], anchor="w", font=self._fuente,
+                fill=self.TEXTO,
+            )
+            if self._tildada(entrada):
+                lienzo.create_text(
+                    px(18), medio, text=self.ICONO_TILDE, font=(self._iconos, -px(12)),
+                    fill=self.TILDE,
+                )
+            if entrada["tipo"] == "submenu":
+                lienzo.create_text(
+                    ancho - px(16), medio, text=self.ICONO_FLECHA, font=(self._iconos, -px(10)),
+                    fill=self.FLECHA,
+                )
+            self._filas.append((y_fila, y_fila + alto_fila, entrada, fondo))
+            y_fila += alto_fila
+
+        monitor = MonitorFromPoint(wt.POINT(x, y), MONITOR_DEFAULTTONEAREST)
+        info = info_del_monitor(monitor)
+        if info:
+            area = info.rcWork
+            if x + ancho > area.right:
+                x = borde_derecho - ancho
+            if y + alto > area.bottom:
+                y = borde_inferior - alto
+            x = max(area.left, min(x, area.right - ancho))
+            y = max(area.top, min(y, area.bottom - alto))
+        top.geometry(f"{ancho}x{alto}+{x}+{y}")
+        top.update_idletasks()
+        self._hwnd = GetAncestor(top.winfo_id(), GA_ROOT)
+        redondear(self._hwnd)
+
+        lienzo.bind("<Motion>", lambda e: self._resaltar(self._fila_en(e.y)))
+        lienzo.bind("<Leave>", lambda e: self._resaltar(None))
+        # Como en los de Windows, se elige al soltar, con cualquiera de los dos botones.
+        lienzo.bind("<ButtonRelease-1>", lambda e: self._elegir(self._fila_en(e.y)))
+        lienzo.bind("<ButtonRelease-3>", lambda e: self._elegir(self._fila_en(e.y)))
+        top.bind("<Escape>", lambda e: self._raiz().cerrar())
+
+    @staticmethod
+    def _tildada(entrada):
+        if entrada["tipo"] == "tilde":
+            return bool(entrada["variable"].get())
+        return entrada["tipo"] == "opcion" and entrada["variable"].get() == entrada["value"]
+
+    def _fila_en(self, y):
+        return next((fila for fila in self._filas if fila[0] <= y < fila[1]), None)
+
+    def _resaltar(self, fila):
+        if fila is self._fila or (fila is None and self._submenu):
+            return  # con un submenú abierto, sigue marcado de dónde sale
+        if self._fila:
+            self._lienzo.itemconfigure(self._fila[3], state="hidden")
+        self._fila = fila
+        if not fila:
+            return
+        self._lienzo.itemconfigure(fila[3], state="normal")
+        # Pasar por encima de un submenú lo abre; por otra fila, lo cierra.
+        if fila[2]["tipo"] == "submenu":
+            self._abrir_submenu(fila)
+        else:
+            self._cerrar_submenu()
+
+    def _abrir_submenu(self, fila):
+        submenu = fila[2]["menu"]
+        if self._submenu is submenu:
+            return
+        self._cerrar_submenu()
+        px = self._px
+        x0, y0 = self._top.winfo_rootx(), self._top.winfo_rooty()
+        submenu._padre = self
+        submenu._mostrar(
+            x0 + self._top.winfo_width() - px(2), y0 + fila[0] - px(self.MARGEN),
+            x0 + px(2), y0 + fila[1] + px(self.MARGEN),
+        )
+        self._submenu = submenu
+        # tkinter le da el foco al crearlo: vuelve al menú de arriba, que es el que
+        # atiende el Esc, pero con el submenú por encima.
+        SetForegroundWindow(self._raiz()._hwnd)
+        self._raiz().subir()
+
+    def _cerrar_submenu(self):
+        if not self._submenu:
+            return
+        # Si Windows le pasara el foco a otra app, el menú entero se cerraría.
+        if GetForegroundWindow() in self._submenu.ventanas():
+            SetForegroundWindow(self._hwnd)
+        self._submenu.cerrar()
+        self._submenu = None
+
+    def _raiz(self):
+        menu = self
+        while menu._padre:
+            menu = menu._padre
+        return menu
+
+    def _elegir(self, fila):
+        if not fila:
+            return
+        entrada = fila[2]
+        if entrada["tipo"] == "submenu":
+            self._abrir_submenu(fila)
+            return
+        self._raiz().cerrar()
+        if entrada["tipo"] == "tilde":
+            entrada["variable"].set(not entrada["variable"].get())
+        elif entrada["tipo"] == "opcion":
+            entrada["variable"].set(entrada["value"])
+        if entrada["command"]:
+            entrada["command"]()
+
+
+def _rectangulo_redondeado(lienzo, x0, y0, x1, y1, radio, **opciones):
+    puntos = (
+        x0 + radio, y0, x1 - radio, y0, x1, y0, x1, y0 + radio, x1, y1 - radio, x1, y1,
+        x1 - radio, y1, x0 + radio, y1, x0, y1, x0, y1 - radio, x0, y0 + radio, x0, y0,
+    )
+    return lienzo.create_polygon(puntos, smooth=True, **opciones)
