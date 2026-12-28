@@ -39,6 +39,13 @@ def _comando():
     return subprocess.list2cmdline([*programa, ARGUMENTO])
 
 
+def _programa(comando):
+    """El .exe de un comando como los que arma _comando()."""
+    if comando.startswith('"'):
+        return comando[1:].partition('"')[0]
+    return comando.partition(" ")[0]
+
+
 def _leer(clave, nombre):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, clave) as abierta:
@@ -74,8 +81,13 @@ def activar(activo):
 
 
 def renovar():
-    """Si el .exe cambió de carpeta, que Windows lo busque ahí. No lo activa ni desactiva."""
-    if getattr(sys, "frozen", False) and _leer(CLAVE, NOMBRE) not in (None, _comando()):
+    """Si el .exe cambió de carpeta, que Windows lo busque ahí. No lo activa ni desactiva.
+
+    Solo si el anotado ya no existe: abrir otra copia, como una de prueba, no le cambia
+    a Windows cuál abre al empezar.
+    """
+    anotado = _leer(CLAVE, NOMBRE)
+    if getattr(sys, "frozen", False) and anotado and not Path(_programa(anotado)).exists():
         try:
             _escribir(CLAVE, NOMBRE, winreg.REG_SZ, _comando())
         except OSError:

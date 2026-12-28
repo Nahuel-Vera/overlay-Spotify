@@ -6,9 +6,11 @@ el mismo ícono. Si la nueva no llega a arrancar, vuelve la anterior y esa versi
 se intenta más. Si se cierra a mitad de camino, se instala la próxima vez que se abre.
 
 Solo pasa en los .exe que arma .github/workflows/publicar.yml, los únicos que traen
-publicacion.json. Desde el código, o compilado a mano, acá no se hace nada.
+publicacion.json. Desde el código, o compilado a mano, acá no se hace nada. Los de
+prueba, armados con PREGUNTAR_ANTES_DE_ACTUALIZAR=1, preguntan antes de pasar a la nueva.
 """
 
+import ctypes
 import glob
 import hashlib
 import http.client
@@ -26,6 +28,8 @@ from ventana import CARPETA_DATOS, anotar_error, esta_en_marcha
 
 NOMBRE_PUBLICADO = "OverlayApps.exe"
 ESPERA_DE_ARRANQUE = 60  # segundos: la primera vez el antivirus lo puede demorar bastante
+MB_SI_NO, MB_PREGUNTA, MB_ARRIBA, MB_AL_FRENTE = 0x4, 0x20, 0x40000, 0x10000
+IDYES = 6
 SIN_CONEXION = (
     urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError,
 )
@@ -183,7 +187,7 @@ def _buscar(avisar, al_bajarla):
     try:
         ultima = json.loads(_bajar(PUBLICACION["novedades"]))
         numero = int(ultima["tag_name"].removeprefix("v"))
-        if numero > PUBLICACION["numero"] and numero != _descartada():
+        if numero > PUBLICACION["numero"] and numero != _descartada() and _quiere(numero):
             nombre = _version(numero)
             if not _ruta_de(numero).exists():
                 archivo = next(a for a in ultima["assets"] if a["name"] == NOMBRE_PUBLICADO)
@@ -201,6 +205,20 @@ def _buscar(avisar, al_bajarla):
         anotar_error(*sys.exc_info())
     avisar(None)
     _borrar_la_anterior()
+
+
+def _quiere(numero):
+    """Los .exe de prueba preguntan si pasar a la nueva. Los publicados, no."""
+    if not PUBLICACION.get("preguntar"):
+        return True
+    # El cartel de Windows y no uno de tkinter: se puede mostrar desde este hilo.
+    respuesta = ctypes.windll.user32.MessageBoxW(
+        None,
+        f"Hay una versión nueva: {_version(numero)}.\n"
+        f"Esta es la {VERSION}, de prueba.\n\n¿Pasar a la nueva?",
+        "Overlay Apps", MB_SI_NO | MB_PREGUNTA | MB_ARRIBA | MB_AL_FRENTE,
+    )
+    return respuesta == IDYES
 
 
 def _borrar_la_anterior():

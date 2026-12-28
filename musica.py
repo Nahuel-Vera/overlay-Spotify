@@ -10,6 +10,7 @@ import queue
 import threading
 import time
 import tkinter as tk
+from ctypes import wintypes as wt
 from dataclasses import dataclass, replace
 from tkinter import font as tkfont
 
@@ -21,11 +22,15 @@ from winrt.windows.media.control import (
 from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as EstadoDeReproduccion,
 )
+from winrt.windows.storage.streams import DataReader
 
 import inicio
 import spotify
 import volumen
-from ventana import GetDoubleClickTime, GetForegroundWindow, MiniVentana
+from ventana import (
+    CARPETA_DATOS, MONITOR_DEFAULTTONEAREST, GetDoubleClickTime, GetForegroundWindow,
+    MiniVentana, MonitorFromPoint, SetForegroundWindow, info_del_monitor, redondear, sin_foco,
+)
 
 # Si esta app está abierta, el mini siempre la muestra. Si no, muestra lo que
 # esté sonando en otro lado (YouTube en el navegador, VLC, etc.).
@@ -77,6 +82,7 @@ class Medios:
         self._suscripciones = []
         self._cancion = None
         self._vigilando = False
+        self._al_cambiar_imagen = None
         self._hilo = threading.Thread(target=self._trabajar, daemon=True)
         self._hilo.start()
 
@@ -96,6 +102,13 @@ class Medios:
     def vigilar_volumen(self, vigilar):
         """Lo relee cada un rato, porque nadie avisa si se lo cambia desde la propia app."""
         self._pedidos.put(("vigilar", vigilar))
+
+    def seguir_imagen(self, al_cambiar):
+        """Llama ya a al_cambiar(bytes), y otra vez cada vez que cambia la imagen de lo que suena.
+
+        Con bytes vacíos si la app no manda imagen. Con None, deja de hacerlo.
+        """
+        self._pedidos.put(("imagen", al_cambiar))
 
     def cerrar(self):
         self._pedidos.put("cerrar")
@@ -140,6 +153,10 @@ class Medios:
         # Al arrastrar llegan muchos volúmenes juntos: solo importa el último.
         ajustes = dict(p for p in pedidos if isinstance(p, tuple))
         self._vigilando = ajustes.get("vigilar", self._vigilando)
+        if "imagen" in ajustes:
+            self._al_cambiar_imagen = ajustes.pop("imagen")
+            if self._al_cambiar_imagen:
+                pedidos = [*pedidos, "cancion"]  # para mandarla ya
         if "sesion" in pedidos and self._elegir_sesion(gestor):
             pedidos = ["cancion", "estado", "tiempo"]
             ajustes = {}
@@ -163,6 +180,8 @@ class Medios:
         if "cancion" in pedidos:
             datos = self._sesion.try_get_media_properties_async().get()
             cancion = replace(cancion, titulo=datos.title, artista=datos.artist)
+            if self._al_cambiar_imagen:
+                self._al_cambiar_imagen(self._leer(datos.thumbnail))
         if "estado" in pedidos:
             info = self._sesion.get_playback_info()
             cancion = replace(
@@ -190,6 +209,16 @@ class Medios:
                 return
             nivel, silenciada = control.leer(app) or (None, False)
             self._publicar(replace(cancion, volumen=nivel, silenciada=silenciada))
+
+    @staticmethod
+    def _leer(imagen):
+        if not imagen:
+            return b""
+        flujo = imagen.open_read_async().get()
+        lector = DataReader(flujo)
+        datos = bytearray(lector.load_async(flujo.size).get())
+        lector.read_bytes(datos)
+        return bytes(datos)
 
     def _publicar(self, cancion):
         if cancion != self._cancion:
@@ -253,6 +282,7 @@ class MiniMusica(MiniVentana):
         # Antes que el resto: el menú se arma dentro de super().__init__.
         self._con_spotify = tk.BooleanVar(app.root)
         self._spotify_abierto = False
+        self._imagen = None  # la ventanita con la imagen, mientras se ve
         super().__init__(app, "musica", self.ANCHO, self.ALTO)
         self.cancion = None
         self._reloj = None
@@ -329,6 +359,8 @@ class MiniMusica(MiniVentana):
     # --- Acciones ---------------------------------------------------------
 
     def armar_menu(self, menu):
+        menu.add_command(command=self._alternar_imagen)  # la etiqueta, en al_abrir_menu
+        self._entrada_imagen = menu.index("end")
         menu.add_command(label="Abrir Spotify", command=self.abrir_spotify)
         menu.add_checkbutton(
             label="Iniciar con Spotify", variable=self._con_spotify,
@@ -336,8 +368,33 @@ class MiniMusica(MiniVentana):
         )
 
     def al_abrir_menu(self):
+        self.menu.entryconfigure(
+            self._entrada_imagen, label="Ocultar imagen" if self._imagen else "Ver imagen",
+            state="normal" if self.cancion else "disabled",
+        )
         # Se pudo activar o desactivar desde el Administrador de tareas.
         self._con_spotify.set(inicio.activado())
+
+    def _alternar_imagen(self):
+        if self._imagen:
+            self._cerrar_imagen()
+        else:
+            self._imagen = VentanaImagen(self, self._cerrar_imagen)
+            self.medios.seguir_imagen(
+                lambda datos: self.app.encolar(lambda: self._poner_imagen(datos))
+            )
+
+    def _poner_imagen(self, datos):
+        if self._imagen and not self._imagen.poner(datos):
+            # Un formato que tkinter no sabe mostrar: que lo abra el visor de Windows.
+            self._cerrar_imagen()
+            abrir_con_el_visor(datos)
+
+    def _cerrar_imagen(self):
+        if self._imagen:
+            self.medios.seguir_imagen(None)
+            self._imagen.cerrar()
+            self._imagen = None
 
     @staticmethod
     def abrir_spotify():
@@ -427,6 +484,7 @@ class MiniMusica(MiniVentana):
     def ocultar(self):
         super().ocultar()
         self.medios.vigilar_volumen(False)
+        self._cerrar_imagen()
 
     # --- Dibujo -----------------------------------------------------------
 
@@ -457,6 +515,8 @@ class MiniMusica(MiniVentana):
             self._pintar_volumen(silenciada=bool(cancion and cancion.silenciada))
         self._pintar_botones()
         self._mover_barra()
+        if not cancion:
+            self._cerrar_imagen()
         self._seguir_a_spotify(cancion)
 
     def _seguir_a_spotify(self, cancion):
@@ -544,3 +604,84 @@ class MiniMusica(MiniVentana):
         while texto and fuente.measure(texto + "…") > ancho:
             texto = texto[:-1]
         return texto.rstrip() + "…"
+
+
+class VentanaImagen:
+    """La imagen de lo que suena, como la tapa del disco, arriba del mini. Se cierra con un clic.
+
+    Igual que el mini, no toma el foco: así no minimiza el juego que esté al frente.
+    """
+
+    LADO = 300  # lo más grande que se muestra, a escala 100 %; Spotify las manda de 300
+    SEPARACION = 8
+
+    def __init__(self, mini, al_cerrar):
+        self._mini = mini
+        self._foto = None  # tkinter borra las imágenes que nadie guarda
+        activa = GetForegroundWindow()
+        self.top = tk.Toplevel(mini.app.root, bg=mini.FONDO)
+        self.top.withdraw()  # hasta saber dónde va, para que no aparezca un momento en otro lado
+        self.top.overrideredirect(True)
+        self.top.attributes("-topmost", True)
+        self._etiqueta = tk.Label(
+            self.top, bg=mini.FONDO, fg=mini.GRIS, bd=0, cursor="hand2",
+            font=("Segoe UI", -mini.px(12)),
+        )
+        self._etiqueta.pack()
+        self._etiqueta.bind("<ButtonRelease-1>", lambda _: al_cerrar())
+        self._mostrar_texto("Cargando…")
+        self.top.deiconify()
+        hwnd = sin_foco(self.top)
+        redondear(hwnd)
+        if GetForegroundWindow() in (hwnd, None):  # tkinter la activa al mostrarla
+            SetForegroundWindow(activa)
+
+    def poner(self, datos):
+        """Muestra esa imagen. Devuelve False si tkinter no entiende el formato."""
+        if not datos:
+            self._mostrar_texto("Sin imagen")
+            return True
+        try:
+            foto = tk.PhotoImage(master=self.top, data=datos)
+        except tk.TclError:
+            return False
+        # Si es más grande, se achica. tkinter solo sabe hacerlo por un número entero.
+        veces = math.ceil(max(foto.width(), foto.height()) / self._mini.px(self.LADO))
+        self._foto = foto.subsample(veces) if veces > 1 else foto
+        self._etiqueta.configure(image=self._foto, padx=0, pady=0)
+        self._ubicar()
+        return True
+
+    def cerrar(self):
+        self.top.destroy()
+
+    def _mostrar_texto(self, texto):
+        self._foto = None
+        px = self._mini.px
+        self._etiqueta.configure(image="", text=texto, padx=px(16), pady=px(12))
+        self._ubicar()
+
+    def _ubicar(self):
+        """Arriba del mini, alineada a su derecha. Si arriba no entra, abajo."""
+        self.top.update_idletasks()
+        ancho, alto = self.top.winfo_reqwidth(), self.top.winfo_reqheight()
+        mini = self._mini
+        x, y = mini.top.winfo_x(), mini.top.winfo_y()
+        separacion = mini.px(self.SEPARACION)
+        info = info_del_monitor(MonitorFromPoint(wt.POINT(x, y), MONITOR_DEFAULTTONEAREST))
+        arriba = info.rcMonitor.top if info else 0
+        izquierda = info.rcMonitor.left if info else 0
+        nueva_y = y - separacion - alto
+        if nueva_y < arriba:
+            nueva_y = y + mini.alto + separacion
+        self.top.geometry(f"+{max(izquierda, x + mini.ancho - ancho)}+{nueva_y}")
+
+
+def abrir_con_el_visor(datos):
+    extension = {b"\xff\xd8": ".jpg", b"BM": ".bmp", b"GI": ".gif", b"RI": ".webp"}.get(
+        datos[:2], ".png"
+    )
+    CARPETA_DATOS.mkdir(parents=True, exist_ok=True)
+    ruta = CARPETA_DATOS / f"imagen{extension}"
+    ruta.write_bytes(datos)
+    os.startfile(ruta)

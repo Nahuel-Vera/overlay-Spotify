@@ -21,8 +21,10 @@ La versión que tenés se ve en chiquito abajo a la derecha del mini, por ejempl
 
 ## Usar
 
-- Se arrastra desde cualquier parte. Clic derecho: abrir Spotify, iniciar con Spotify,
-  opacidad, minimizar y cerrar.
+- Se arrastra desde cualquier parte. Clic derecho: ver imagen, abrir Spotify, iniciar con
+  Spotify, opacidad, minimizar y cerrar.
+- Ver imagen: muestra arriba del mini la tapa del disco (o la imagen que mande la app que
+  suena) y la cambia con cada canción. Se cierra con un clic.
 - Iniciar con Spotify: al prender la PC el programa queda esperando, oculto junto al
   reloj. Aparece cuando abrís Spotify y se oculta cuando lo cerrás. Figura como
   "Overlay Apps" en las aplicaciones de inicio del Administrador de tareas: activarlo o

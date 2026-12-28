@@ -240,6 +240,22 @@ def info_del_monitor(monitor):
     return info if GetMonitorInfo(monitor, ctypes.byref(info)) else None
 
 
+def sin_foco(ventana):
+    """Termina de crear la ventana, hace que no tome el foco y devuelve su hwnd."""
+    ventana.update()
+    hwnd = GetAncestor(ventana.winfo_id(), GA_ROOT)
+    ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE)
+    SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+    return hwnd
+
+
+def redondear(hwnd):
+    """Esquinas redondeadas y un borde gris, como el de los minis."""
+    # En Windows 10 estos dos atributos no existen y simplemente no hacen nada.
+    for atributo, valor in ((DWMWA_ESQUINAS, ESQUINAS_REDONDAS), (DWMWA_COLOR_BORDE, 0x3A3A3A)):
+        DwmSetWindowAttribute(hwnd, atributo, ctypes.byref(wt.DWORD(valor)), 4)
+
+
 def _clase_de(hwnd):
     buf = ctypes.create_unicode_buffer(256)
     GetClassName(hwnd, buf, 256)
@@ -598,15 +614,13 @@ class MiniVentana:
         )
         self.lienzo.pack()
 
-        self._hwnd_guante = self._sin_foco(self.guante)
+        self._hwnd_guante = sin_foco(self.guante)
         ShowWindow(self._hwnd_guante, SW_HIDE)
-        self.hwnd = self._sin_foco(self.top)
+        self.hwnd = sin_foco(self.top)
         if not app.visible:  # antes de darle opacidad, para que no se vea ni un instante
             ShowWindow(self.hwnd, SW_HIDE)
         self._poner_opacidad(self._opacidad.get())
-        # En Windows 10 estos dos atributos no existen y simplemente no hacen nada.
-        for atributo, valor in ((DWMWA_ESQUINAS, ESQUINAS_REDONDAS), (DWMWA_COLOR_BORDE, 0x3A3A3A)):
-            DwmSetWindowAttribute(self.hwnd, atributo, ctypes.byref(wt.DWORD(valor)), 4)
+        redondear(self.hwnd)
         self._devolver_foco(activa)  # tkinter activa la ventana al crearla
 
         self.menu = tk.Menu(self.top, tearoff=False)
@@ -750,15 +764,6 @@ class MiniVentana:
         # Si no, un Alt+F4 destruye la ventana y deja el programa abierto sin nada a la vista.
         ventana.protocol("WM_DELETE_WINDOW", lambda: self.app.encolar(self.app.salir))
         return ventana
-
-    @staticmethod
-    def _sin_foco(ventana):
-        """Termina de crear la ventana, hace que no tome el foco y devuelve su hwnd."""
-        ventana.update()
-        hwnd = GetAncestor(ventana.winfo_id(), GA_ROOT)
-        ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE)
-        SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
-        return hwnd
 
     def _poner_opacidad(self, porcentaje):
         SetLayeredWindowAttributes(self.hwnd, 0, round(porcentaje * 255 / 100), LWA_ALPHA)
