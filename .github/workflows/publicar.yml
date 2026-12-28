@@ -51,7 +51,9 @@ jobs:
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
+        # La etiqueta tiene que quedar vN: los programas instalados comparan ese número.
+        # El título es lo que se ve, igual que en el programa (actualizar.VERSION).
         run: >
           gh release create "v$env:GITHUB_RUN_NUMBER" dist/OverlayApps.exe
           --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA
-          --title "Versión $env:GITHUB_RUN_NUMBER" --generate-notes --latest
+          --title "Versión 1.0.$env:GITHUB_RUN_NUMBER" --generate-notes --latest

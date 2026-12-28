@@ -44,7 +44,10 @@ def _leer_publicacion():
 
 
 PUBLICACION = _leer_publicacion()
-TITULO = f"Overlay Apps v{PUBLICACION['numero']}" if PUBLICACION else "Overlay Apps"
+# Lo que se le muestra a la gente. Por dentro sigue siendo el número solo: es el que se
+# compara con el de la última publicada.
+VERSION = f"v1.0.{PUBLICACION['numero']}" if PUBLICACION else None
+TITULO = f"Overlay Apps {VERSION}" if PUBLICACION else "Overlay Apps"
 
 
 def _ruta_de(numero):

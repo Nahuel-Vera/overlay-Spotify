@@ -22,7 +22,7 @@ def main():
     app = Aplicacion(
         ATAJO_MOSTRAR, ATAJO_CLICS, actualizar.TITULO, oculta=inicio.ARGUMENTO in sys.argv
     )
-    MiniMusica(app)
+    MiniMusica(app, actualizar.VERSION)
     actualizar.buscar()
     app.ejecutar()
 

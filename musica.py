@@ -249,7 +249,7 @@ class MiniMusica(MiniVentana):
     PARLANTES = "\ue992\ue993\ue994\ue995"  # de sin sonido a volumen alto
     PASO_RUEDA = 0.05
 
-    def __init__(self, app):
+    def __init__(self, app, version=None):
         # Antes que el resto: el menú se arma dentro de super().__init__.
         self._con_spotify = tk.BooleanVar(app.root)
         self._spotify_abierto = False
@@ -260,7 +260,7 @@ class MiniMusica(MiniVentana):
         self._aviso = None  # reloj del "Volumen 80 %" que tapa un momento al artista
         self._ultimo_candado = 0.0
         self.zonas_fijas = {"candado"}
-        self._dibujar()
+        self._dibujar(version)
         if self._preferencias.get("fijo"):
             self.fijar(True)
         self.actualizar(None)
@@ -268,7 +268,7 @@ class MiniMusica(MiniVentana):
         self.al_cambiar_ventana_activa()
         app.al_salir.append(self.medios.cerrar)
 
-    def _dibujar(self):
+    def _dibujar(self, version):
         px, lienzo = self.px, self.lienzo
         self._fuente_titulo = tkfont.Font(family="Segoe UI Semibold", size=-px(13))
         self._fuente_artista = tkfont.Font(family="Segoe UI", size=-px(12))
@@ -316,6 +316,11 @@ class MiniMusica(MiniVentana):
         # cambiar el volumen sin querer al mover la ventana.
         self.zonas["volumen"] = (px(159), px(42), self.ancho, px(59))
         self.deslizables.add("volumen")
+        if version:  # desde el código no hay número
+            lienzo.create_text(
+                self._riel[1], px(59), anchor="e", text=version,
+                font=("Segoe UI", -px(9)), fill=self.APAGADO,
+            )
 
         self._barra_y = self.alto - px(3)
         lienzo.create_rectangle(0, self._barra_y, self.ancho, self.alto, fill="#333333", width=0)

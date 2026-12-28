@@ -15,8 +15,8 @@ Como el programa no está firmado, Windows puede avisar que es de un editor desc
 Se actualiza solo. Al abrirlo busca si hay una versión nueva y la baja; la próxima vez
 que lo abras ya es la nueva. Si la nueva no arranca, vuelve a la anterior.
 
-Para saber qué versión tenés, pasá el mouse por el ícono de Overlay Apps junto al reloj:
-dice, por ejemplo, "Overlay Apps v3".
+La versión que tenés se ve en chiquito abajo a la derecha del mini, por ejemplo
+"v1.0.3". También aparece al pasar el mouse por el ícono de Overlay Apps junto al reloj.
 
 ## Usar
 

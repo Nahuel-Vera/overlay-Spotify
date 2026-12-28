@@ -41,15 +41,16 @@ exe = EXE(
     upx=False,
     icon=ICONO,
     version=VSVersionInfo(
-        ffi=FixedFileInfo(filevers=(numero, 0, 0, 0), prodvers=(numero, 0, 0, 0)),
+        # La misma que se ve en el programa (actualizar.VERSION).
+        ffi=FixedFileInfo(filevers=(1, 0, numero, 0), prodvers=(1, 0, numero, 0)),
         kids=[
             StringFileInfo([StringTable("0C0A04B0", [
                 StringStruct("FileDescription", "Overlay Apps"),
-                StringStruct("FileVersion", str(numero)),
+                StringStruct("FileVersion", f"1.0.{numero}"),
                 StringStruct("InternalName", "OverlayApps"),
                 StringStruct("OriginalFilename", "OverlayApps.exe"),
                 StringStruct("ProductName", "Overlay Apps"),
-                StringStruct("ProductVersion", str(numero)),
+                StringStruct("ProductVersion", f"1.0.{numero}"),
             ])]),
             VarFileInfo([VarStruct("Translation", [0x0C0A, 1200])]),
         ],
