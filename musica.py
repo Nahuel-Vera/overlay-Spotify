@@ -413,6 +413,15 @@ class MiniMusica(MiniVentana):
         # Se pudo activar o desactivar desde el Administrador de tareas.
         self._con_spotify.set(inicio.activado())
 
+    def cerrar(self):
+        # Con "Iniciar con Spotify" no se cierra del todo: vuelve a esperar oculto junto
+        # al reloj, como al prender la PC, y aparece la próxima vez que se abra Spotify.
+        # Para cerrarlo del todo queda el menú del ícono.
+        if inicio.activado():
+            self.app.ocultar()
+        else:
+            super().cerrar()
+
     @staticmethod
     def abrir_spotify():
         try:

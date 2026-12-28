@@ -648,7 +648,7 @@ class MiniVentana:
         self.menu.add_command(
             label=f"Minimizar (para volver: {app.volver_a_mostrar})", command=app.ocultar
         )
-        self.menu.add_command(label="Cerrar", command=lambda: app.encolar(app.salir))
+        self.menu.add_command(label="Cerrar", command=lambda: app.encolar(self.cerrar))
 
         self.lienzo.bind("<ButtonPress-1>", self._apretar)
         self.lienzo.bind("<B1-Motion>", self._arrastrar)
@@ -693,6 +693,10 @@ class MiniVentana:
 
     def al_cambiar_ventana_activa(self):
         """El usuario pasó a otra ventana."""
+
+    def cerrar(self):
+        """Se eligió Cerrar en el menú del clic derecho."""
+        self.app.salir()
 
     def mostrar(self):
         # Sin pasar por tkinter, que al mostrarla le sacaría el foco al juego.

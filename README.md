@@ -28,7 +28,9 @@ La versión que tenés se ve en chiquito abajo a la derecha del mini, por ejempl
 - Se arrastra desde cualquier parte. Clic derecho: mostrar imagen, abrir Spotify,
   iniciar con Spotify, opacidad, minimizar y cerrar.
 - Iniciar con Spotify: al prender la PC el programa queda esperando, oculto junto al
-  reloj. Aparece cuando abrís Spotify y se oculta cuando lo cerrás. Figura como
+  reloj. Aparece cuando abrís Spotify y se oculta cuando lo cerrás. Cerrarlo con el clic
+  derecho no lo cierra del todo: vuelve a esperar y aparece la próxima vez que abras
+  Spotify, sin reiniciar la PC. Del todo se cierra con el menú del ícono. Figura como
   "Overlay Apps" en las aplicaciones de inicio del Administrador de tareas: activarlo o
   desactivarlo ahí es lo mismo que tildar o destildar la opción.
 - Chinche: lo deja fijo; solo responden los botones y el resto deja pasar los clics.
