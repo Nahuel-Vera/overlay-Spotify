@@ -43,8 +43,8 @@ La versión que tenés se ve en chiquito abajo a la derecha del mini, por ejempl
 
 <img width="244" height="69" alt="image" src="https://github.com/user-attachments/assets/2c749911-bf07-4e68-8c0d-242a2d60b101" />
 
-Y al precionar click derecho da todas las opciones
 <img width="451" height="267" alt="image" src="https://github.com/user-attachments/assets/05748744-0f2e-4de1-b4de-50f6dfe4bbe8" />
+Y al precionar click derecho da todas las opciones
 
 ## Desde el código
 
